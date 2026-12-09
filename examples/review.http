@@ -1,0 +1,100 @@
+@base = http://127.0.0.1:19811
+
+# Cross-session readable drift review (跨场次可读漂移复核).
+# Prerequisite: an edition has been staged and activated, and feedback exists
+# on dispatch receipts whose exposure times fall inside the session windows.
+
+### 1. Register a race session (场次), half-open [started_at, ended_at)
+POST {{base}}/v1/actions/register-broadcast-session
+Content-Type: application/json
+
+{
+  "session_id": "heat-1",
+  "scope": "river-track",
+  "name": "Morning race session",
+  "started_at": 500,
+  "ended_at": 1500,
+  "at": 500
+}
+
+### 2. Register more sessions
+POST {{base}}/v1/actions/register-broadcast-session
+Content-Type: application/json
+
+{
+  "session_id": "heat-2",
+  "scope": "river-track",
+  "name": "Afternoon race session",
+  "started_at": 1500,
+  "ended_at": 2500,
+  "at": 1500
+}
+
+### 3. Register the finalized warm-up session, then seal it.
+# Sealed sessions never enter new reviews.
+POST {{base}}/v1/actions/register-broadcast-session
+Content-Type: application/json
+
+{
+  "session_id": "heat-0",
+  "scope": "river-track",
+  "name": "Warm-up session",
+  "started_at": 0,
+  "ended_at": 500,
+  "at": 0
+}
+
+### 3b. Seal heat-0
+POST {{base}}/v1/actions/seal-broadcast-session
+Content-Type: application/json
+
+{
+  "session_id": "heat-0",
+  "at": 4600
+}
+
+### 4. List sessions for a scope
+POST {{base}}/v1/actions/list-broadcast-sessions
+Content-Type: application/json
+
+{
+  "scope": "river-track"
+}
+
+### 5. Create the numbered, frozen review.
+# Same review_id retry returns the original report with "created": false.
+# Omit "sessions" to review every unsealed session in the scope.
+POST {{base}}/v1/actions/create-drift-review
+Content-Type: application/json
+Idempotency-Key: drift-review-walkthrough-001
+
+{
+  "review_id": "drift-2026-12-09-01",
+  "scope": "river-track",
+  "as_of": 5000,
+  "sessions": ["heat-0", "heat-1", "heat-2"],
+  "baseline": "aux-board",
+  "min_labeled": 3,
+  "session_min": 2,
+  "prior_strength": 4,
+  "gap_bp": 1500,
+  "trend_bp": 500,
+  "drift_sessions": 3
+}
+
+### 6. Read the old review by its original number; never recomputed.
+POST {{base}}/v1/actions/read-drift-review
+Content-Type: application/json
+
+{
+  "review_id": "drift-2026-12-09-01"
+}
+
+### 7. List recent reviews (numbers, anomaly and broadcast lists)
+POST {{base}}/v1/actions/list-drift-reviews
+Content-Type: application/json
+
+{
+  "scope": "river-track",
+  "limit": 20
+}

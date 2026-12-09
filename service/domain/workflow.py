@@ -1,5 +1,5 @@
 """Wire the operator's actions to publication, input, and exposure transactions."""
-from . import dispatch, editions, events, live_sources, strategy
+from . import dispatch, editions, events, live_sources, review, strategy
 
 
 def configure(db):
@@ -7,6 +7,7 @@ def configure(db):
     live_sources.configure(db)
     dispatch.configure(db)
     events.configure(db)
+    review.configure(db)
 
 
 def publish(db, data):
@@ -45,8 +46,27 @@ ACTIONS = {
     'read-feedback-summary': lambda db, data: events.summary(db, data, strategy),
     'unresolved-feedback': lambda db, data: events.unresolved(db, data, strategy),
     'sample-outcomes': lambda db, data: events.sample(db, data, strategy),
+    # Cross-session readable drift review (跨场次可读漂移复核).
+    review.ACTION_REGISTER_SESSION: review.register_session,
+    review.ACTION_SEAL_SESSION: review.seal_session,
+    review.ACTION_LIST_SESSIONS: review.list_sessions,
+    review.ACTION_CREATE: review.create_review,
+    review.ACTION_READ: review.read_review,
+    review.ACTION_LIST_REVIEWS: review.list_reviews,
+    # Naming aliases: same handlers and the same numbered storage, so retry
+    # semantics and frozen history are identical under either name.
+    'register-session': review.register_session,
+    'seal-session': review.seal_session,
+    'list-sessions': review.list_sessions,
+    'run-drift-review': review.create_review,
+    'review-drift': review.create_review,
+    'create-review': review.create_review,
+    'read-review': review.read_review,
+    'get-drift-review': review.read_review,
 }
 if strategy.SHADOW:
     ACTIONS['mirror-search-query'] = lambda db, data: dispatch.mirror(db, data, strategy)
 
 REPLAY_ACTIONS = {strategy.ACTIONS[action] for action in ('stage', 'publish', 'bind', 'observe', 'feedback')}
+REPLAY_ACTIONS.update({review.ACTION_REGISTER_SESSION, review.ACTION_SEAL_SESSION,
+                       review.ACTION_CREATE})
